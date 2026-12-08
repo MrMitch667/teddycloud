@@ -21,6 +21,7 @@
 #include "returncodes.h"
 #include "cJSON.h"
 #include "toniefile.h"
+#include "tonie_audio_playlist.h"
 #include "toniesJson.h"
 #include "fs_ext.h"
 #include "os_ext.h"
@@ -2638,6 +2639,83 @@ error_t taf_encode_end(void *in_ctx)
 {
     TRACE_INFO("[TAF]   end of file\r\n");
     return NO_ERROR;
+}
+
+
+error_t handleApiTapEncode(HttpConnection *connection, const char_t *uri, const char_t *queryString, client_ctx_t *client_ctx)
+{
+    char overlay[16];
+    const char *rootPath = NULL;
+
+    if (queryPrepare(queryString, &rootPath, overlay, sizeof(overlay), &client_ctx->settings) != NO_ERROR)
+    {
+        return ERROR_FAILURE;
+    }
+
+    char_t post_data[POST_BUFFER_SIZE];
+    error_t error = parsePostData(connection, post_data, POST_BUFFER_SIZE);
+    if (error != NO_ERROR)
+    {
+        return error;
+    }
+
+    char path[256 + 1];
+    if (!queryGet(post_data, "path", path, sizeof(path)))
+    {
+        TRACE_ERROR("TAP path missing!\r\n");
+        return ERROR_INVALID_REQUEST;
+    }
+
+    sanitizePath(path, false);
+    size_t path_len = osStrlen(path);
+    if (path_len < 4 || osStrncasecmp(path + path_len - 4, ".tap", 4) != 0)
+    {
+        TRACE_ERROR("Selected file is not a TAP playlist: %s\r\n", path);
+        return ERROR_INVALID_REQUEST;
+    }
+
+    char *tapPath = custom_asprintf("%s%c%s", rootPath, PATH_SEPARATOR, path);
+    sanitizePath(tapPath, false);
+    if (!fsFileExists(tapPath))
+    {
+        osFreeMem(tapPath);
+        return ERROR_NOT_FOUND;
+    }
+
+    tonie_audio_playlist_t tap = {0};
+    error = tap_load(tapPath, &tap);
+    if (error == NO_ERROR && !tap._valid)
+    {
+        error = ERROR_INVALID_FILE;
+    }
+
+    if (error == NO_ERROR)
+    {
+        size_t current_source = 0;
+        bool_t active = true;
+        /* Explicitly encode the selected playlist now, rather than waiting for
+           a Toniebox playback request to trigger the normal TAP cache path. */
+        error = tap_generate_taf(&tap, &current_source, &active, true);
+    }
+
+    tap_free(&tap);
+    osFreeMem(tapPath);
+
+    char message[256];
+    uint_t statusCode = 200;
+    if (error == NO_ERROR)
+    {
+        osStrcpy(message, "TAP playlist encoded successfully");
+    }
+    else
+    {
+        statusCode = 500;
+        osSnprintf(message, sizeof(message), "TAP encoding failed: %s", error2text(error));
+    }
+
+    httpPrepareHeader(connection, "text/plain; charset=utf-8", osStrlen(message));
+    connection->response.statusCode = statusCode;
+    return httpWriteResponseString(connection, message, false);
 }
 
 error_t handleApiEncodeFile(HttpConnection *connection, const char_t *uri, const char_t *queryString, client_ctx_t *client_ctx)
