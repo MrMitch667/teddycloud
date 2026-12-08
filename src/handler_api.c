@@ -2659,7 +2659,7 @@ error_t handleApiTapEncode(HttpConnection *connection, const char_t *uri, const 
         return error;
     }
 
-    char path[256 + 1];
+    char path[PATH_LEN];
     if (!queryGet(post_data, "path", path, sizeof(path)))
     {
         TRACE_ERROR("TAP path missing!\r\n");
