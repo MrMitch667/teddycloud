@@ -578,6 +578,28 @@ error_t toniefile_encode(toniefile_t *ctx, int16_t *sample_buffer, size_t sample
     return NO_ERROR;
 }
 
+/*
+ * Complete a partially filled Opus frame at a source boundary. Without this,
+ * the first samples from the next playlist item can be copied into the same
+ * Opus frame as the tail of the previous item.
+ */
+static error_t toniefile_flush_pending_frame(toniefile_t *ctx)
+{
+    static int16_t silence[OPUS_FRAME_SIZE * OPUS_CHANNELS] = {0};
+
+    if (ctx->audio_frame_used <= 0)
+    {
+        return NO_ERROR;
+    }
+    if (ctx->audio_frame_used >= OPUS_FRAME_SIZE)
+    {
+        return ERROR_FAILURE;
+    }
+
+    size_t samples_to_pad = OPUS_FRAME_SIZE - (size_t)ctx->audio_frame_used;
+    return toniefile_encode(ctx, silence, samples_to_pad);
+}
+
 bool toniefile_is_valid(const char *file_path)
 {
     bool is_valid = false;
@@ -821,7 +843,20 @@ error_t ffmpeg_stream(char source[99][PATH_LEN], size_t source_len, size_t *curr
                     error = ERROR_ABORTED;
                     break;
                 }
-                toniefile_new_chapter(taf);
+
+                error = toniefile_flush_pending_frame(taf);
+                if (error != NO_ERROR)
+                {
+                    TRACE_ERROR("Could not finish previous source frame error=%s\\r\\n", error2text(error));
+                    break;
+                }
+
+                error = toniefile_new_chapter(taf);
+                if (error != NO_ERROR)
+                {
+                    TRACE_ERROR("Could not add chapter marker error=%s\\r\\n", error2text(error));
+                    break;
+                }
                 continue;
             }
             else
