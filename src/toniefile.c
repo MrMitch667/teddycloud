@@ -847,7 +847,7 @@ error_t ffmpeg_stream(char source[99][PATH_LEN], size_t source_len, size_t *curr
                 error = toniefile_flush_pending_frame(taf);
                 if (error != NO_ERROR)
                 {
-                    TRACE_ERROR("Could not finish previous source frame error=%s\\r\\n", error2text(error));
+                    TRACE_ERROR("Could not finish previous source frame error=%s\r\n", error2text(error));
                     break;
                 }
 
