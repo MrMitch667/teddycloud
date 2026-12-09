@@ -4422,8 +4422,17 @@ error_t tonies_custom_json_register_tap(const tonie_audio_playlist_t *tap, const
     }
     if (!pairExists)
     {
-        cJSON_AddItemToArray(audioIds, cJSON_CreateNumber(header->audio_id));
-        cJSON_AddItemToArray(hashes, cJSON_CreateString(hashString));
+        cJSON *audioIdValue = cJSON_CreateNumber(header->audio_id);
+        cJSON *hashValue = cJSON_CreateString(hashString);
+        if (audioIdValue == NULL || hashValue == NULL)
+        {
+            cJSON_Delete(audioIdValue);
+            cJSON_Delete(hashValue);
+            cJSON_Delete(root);
+            return ERROR_OUT_OF_MEMORY;
+        }
+        cJSON_AddItemToArray(audioIds, audioIdValue);
+        cJSON_AddItemToArray(hashes, hashValue);
     }
 
     char message[256];
@@ -4431,11 +4440,11 @@ error_t tonies_custom_json_register_tap(const tonie_audio_playlist_t *tap, const
     cJSON_Delete(root);
     if (error != NO_ERROR)
     {
-        TRACE_ERROR("Could not register TAP track metadata: %s (%s)\\r\\n", message, error2text(error));
+        TRACE_ERROR("Could not register TAP track metadata: %s (%s)\r\n", message, error2text(error));
     }
     else
     {
-        TRACE_INFO("Registered %zu TAP track names for '%s' in tonies.custom.json\\r\\n", tap->filesCount, tap->name);
+        TRACE_INFO("Registered %zu TAP track names for '%s' in tonies.custom.json\r\n", tap->filesCount, tap->name);
     }
     return error;
 }
