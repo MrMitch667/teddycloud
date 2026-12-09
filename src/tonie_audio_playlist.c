@@ -380,7 +380,7 @@ error_t tap_random_pick(const tonie_audio_playlist_t *tap, uint32_t audio_id, co
 error_t tap_generate_taf(tonie_audio_playlist_t *tap, size_t *current_source, bool_t *active, bool_t force)
 {
     error_t error = NO_ERROR;
-    bool_t sweep = false;
+    (void)active; /* ffmpeg_convert uses the standard non-streaming encoder state. */
     tonie_info_t *tonieInfo = getTonieInfo(tap->_filepath_resolved, false, get_settings());
 
     // TODO custom audio id resolving
@@ -400,7 +400,7 @@ error_t tap_generate_taf(tonie_audio_playlist_t *tap, size_t *current_source, bo
             strSafeCopy(source[i], tap->files[i]._filepath_resolved, PATH_LEN);
         }
         // toniefile_t *taf = toniefile_create(tmp_taf, tap->audio_id, false, 0);
-        error = ffmpeg_stream(source, tap->filesCount, current_source, tmp_taf, 0, active, &sweep, false, false);
+        error = ffmpeg_convert(source, tap->filesCount, current_source, tmp_taf, 0);
         // toniefile_close(taf);
         if (error != NO_ERROR)
         {
