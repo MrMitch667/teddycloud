@@ -1,10 +1,14 @@
-# Dev-sandbox: DockerfileAlpine + make web. One container, backend + frontend.
-# Same logic as DockerfileAlpine, adds node/npm and make web before make zip.
-FROM alpine:latest AS buildenv
+# Dev sandbox: Debian-based build and runtime, matching the Debian deployment environment.
+# Builds the web frontend and TeddyCloud in one image for local feature testing.
+FROM debian:trixie-slim AS buildenv
 
 ARG NO_SANITIZERS=1
 
-RUN apk --no-cache add gcc protobuf-c-dev build-base git zip curl nodejs npm
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        gcc protobuf-c-compiler protobuf-c-dev build-essential git zip curl \
+        nodejs npm ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY . /buildenv
 WORKDIR /buildenv
@@ -14,24 +18,28 @@ RUN curl -f https://raw.githubusercontent.com/toniebox-reverse-engineering/tonie
 RUN make web
 RUN make zip NO_SANITIZERS=${NO_SANITIZERS}
 
-FROM alpine:latest
+FROM debian:trixie-slim
 ARG TEDDYCLOUD_VERSION=unknown
 LABEL org.opencontainers.image.version=$TEDDYCLOUD_VERSION
 EXPOSE 80 443 8443
 
-RUN apk --no-cache add strace ffmpeg curl ca-certificates bash
-RUN update-ca-certificates
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        libubsan1 strace ffmpeg curl ca-certificates bash gosu libcap2-bin \
+    && rm -rf /var/lib/apt/lists/* \
+    && update-ca-certificates
 
-RUN mkdir -p /teddycloud/certs \
-    && mkdir /teddycloud/config \
-    && mkdir -p /teddycloud/data/content/default \
-    && mkdir -p /teddycloud/data/library \
-    && mkdir -p /teddycloud/data/firmware  \
-    && mkdir -p /teddycloud/data/www \
-    && mkdir -p /teddycloud/data/www/custom_img \
-    && mkdir -p /teddycloud/data/www/plugins \
-    && mkdir -p /teddycloud/data/cache \
-    && mkdir -p /tmp
+RUN mkdir -p /teddycloud/certs/server \
+    /teddycloud/certs/server_tb2 \
+    /teddycloud/certs/client \
+    /teddycloud/config \
+    /teddycloud/data/content/default \
+    /teddycloud/data/library \
+    /teddycloud/data/firmware \
+    /teddycloud/data/www/custom_img \
+    /teddycloud/data/www/plugins \
+    /teddycloud/data/cache \
+    /tmp
 
 RUN ln -s /teddycloud /etc/teddycloud
 
@@ -40,6 +48,9 @@ COPY --from=buildenv /buildenv/install/pre/data/www/ /teddycloud/data/www/
 COPY --from=buildenv /buildenv/install/pre/*.sh /usr/local/bin/
 COPY --from=buildenv /buildenv/install/pre/teddycloud /usr/local/bin/teddycloud
 COPY --from=buildenv /buildenv/install/zip/release.zip /tmp/teddycloud.zip
+
+# Match the production image: allow non-root users to bind privileged ports.
+RUN setcap 'cap_net_bind_service=+ep' /usr/local/bin/teddycloud
 
 VOLUME \
     "/teddycloud/data/content" \
