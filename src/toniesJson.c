@@ -669,13 +669,12 @@ toniesJson_item_t *tonies_byAudioIdHash_base(uint32_t audio_id, uint8_t *hash, t
     {
         for (size_t j = 0; j < toniesCache[i].audio_ids_count; j++)
         {
-            if (toniesCache[i].audio_ids[j] == audio_id || (audio_id < TEDDY_BENCH_AUDIO_ID_DEDUCT && toniesCache[i].audio_ids[j] == audio_id + TEDDY_BENCH_AUDIO_ID_DEDUCT))
+            if (j < toniesCache[i].hashes_count &&
+                (toniesCache[i].audio_ids[j] == audio_id ||
+                 (audio_id < TEDDY_BENCH_AUDIO_ID_DEDUCT && toniesCache[i].audio_ids[j] == audio_id + TEDDY_BENCH_AUDIO_ID_DEDUCT)) &&
+                (hash == NULL || osMemcmp(toniesCache[i].hashes + (j * 20), hash, 20) == 0))
             {
-                for (size_t k = 0; k < toniesCache[i].hashes_count; k++)
-                {
-                    if (hash == NULL || osMemcmp(toniesCache[i].hashes + (k * 20), hash, 20) == 0)
-                        return &toniesCache[i];
-                }
+                return &toniesCache[i];
             }
         }
     }
