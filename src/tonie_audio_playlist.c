@@ -20,16 +20,18 @@ bool_t is_valid_tap_file(char *filename)
     tonie_audio_playlist_t tap;
     osMemset(&tap, 0, sizeof(tap));
     tap_load(filename, &tap);
-    if (tap._valid)
-    {
-        tap_free(&tap);
-        return true;
-    }
-    return false;
+    bool_t valid = tap._valid;
+    tap_free(&tap);
+    return valid;
 }
 
 error_t tap_load(char *filename, tonie_audio_playlist_t *tap)
 {
+    tap->source_path = strdup(filename);
+    if (tap->source_path == NULL)
+    {
+        return ERROR_OUT_OF_MEMORY;
+    }
     size_t fileSize = 0;
     error_t error = fsGetFileSize(filename, (uint32_t *)(&fileSize));
     tap->_cached = false;
@@ -192,6 +194,10 @@ void tap_free(tonie_audio_playlist_t *tap)
     if (tap->filepath != NULL)
     {
         osFreeMem(tap->filepath);
+    }
+    if (tap->source_path != NULL)
+    {
+        osFreeMem(tap->source_path);
     }
     if (tap->_filepath_resolved != NULL)
     {
