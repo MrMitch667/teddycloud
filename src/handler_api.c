@@ -4344,9 +4344,9 @@ void tonies_custom_json_sync_taps(void)
         char message[256];
         error_t saveError = saveToniesCustomJsonRoot(configDir, root, message, sizeof(message));
         if (saveError != NO_ERROR)
-            TRACE_WARNING("Could not synchronize TAP tracklists: %s (%s)\\r\\n", message, error2text(saveError));
+            TRACE_WARNING("Could not synchronize TAP tracklists: %s (%s)\r\n", message, error2text(saveError));
         else
-            TRACE_INFO("Synchronized custom model tracklists from TAP sources\\r\\n");
+            TRACE_INFO("Synchronized custom model tracklists from TAP sources\r\n");
     }
     cJSON_Delete(root);
 }
