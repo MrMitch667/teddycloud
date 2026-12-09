@@ -21,6 +21,8 @@ typedef struct
     time_t audio_id;
     char *filepath;
     char *_filepath_resolved;
+    /* Absolute path of the TAP JSON file currently being loaded. */
+    char *source_path;
     char *name;
     tap_file_t *files;
     size_t filesCount;
