@@ -11,6 +11,7 @@
 #include "http/http_server_misc.h"
 
 #include "handler.h"
+#include "tonie_audio_playlist.h"
 
 typedef struct
 {
@@ -54,6 +55,7 @@ error_t handleApiContentDownload(HttpConnection *connection, const char_t *uri, 
 error_t handleApiToniesJsonReload(HttpConnection *connection, const char_t *uri, const char_t *queryString, client_ctx_t *client_ctx);
 error_t handleApiToniesJson(HttpConnection *connection, const char_t *uri, const char_t *queryString, client_ctx_t *client_ctx);
 error_t handleApiToniesJsonUpdate(HttpConnection *connection, const char_t *uri, const char_t *queryString, client_ctx_t *client_ctx);
+error_t tonies_custom_json_register_tap(const tonie_audio_playlist_t *tap, const TonieboxAudioFileHeader *header);
 error_t handleApiToniesCustomJson(HttpConnection *connection, const char_t *uri, const char_t *queryString, client_ctx_t *client_ctx);
 error_t handleApiToniesCustomJsonUpsert(HttpConnection *connection, const char_t *uri, const char_t *queryString, client_ctx_t *client_ctx);
 error_t handleApiToniesCustomJsonDelete(HttpConnection *connection, const char_t *uri, const char_t *queryString, client_ctx_t *client_ctx);
