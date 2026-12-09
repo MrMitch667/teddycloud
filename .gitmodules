@@ -5,7 +5,7 @@
 [submodule "teddycloud_web"]
 	path = teddycloud_web
 	url = https://github.com/MrMitch667/teddycloud_web.git
-	branch = feature/tap-pre-encoding
+	branch = feature/custom-model-tap-source
 
 [submodule "cyclone/common"]
 	path = cyclone/common
