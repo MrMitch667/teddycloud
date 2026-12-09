@@ -4393,9 +4393,8 @@ static int findModelIndexInArray(cJSON *root, const char *model)
 
 
 
-/* Register the track names from a pre-encoded TAP against its exact TAF
-   audio_id + SHA1. Keep the existing custom metadata for the model when it
-   already exists; only replace its track list and add the new TAF identity. */
+/* Register the generated TAF identity against the custom model linked to
+   this TAP source. TAP-backed tracklists are maintained separately. */
 error_t tonies_custom_json_register_tap(const tonie_audio_playlist_t *tap, const TonieboxAudioFileHeader *header)
 {
     if (tap == NULL || header == NULL || tap->name == NULL || tap->name[0] == '\0' ||
