@@ -1185,39 +1185,6 @@ error_t file_save_add(void *in_ctx, void *data, size_t length)
     return NO_ERROR;
 }
 
-/* Automatically rebuild the TAF whenever a TAP manifest is uploaded or replaced. */
-static void preencode_uploaded_tap(const char *filename)
-{
-    size_t filename_len = osStrlen(filename);
-    if (filename_len < 4 || osStrncasecmp(filename + filename_len - 4, ".tap", 4) != 0)
-    {
-        return;
-    }
-
-    tonie_audio_playlist_t tap = {0};
-    error_t error = tap_load((char *)filename, &tap);
-    if (error == NO_ERROR && tap._valid)
-    {
-        size_t current_source = 0;
-        TRACE_INFO("TAP changed; automatically pre-encoding %s\r\n", filename);
-        error = tap_generate_taf(&tap, &current_source, NULL, true);
-    }
-    else if (error == NO_ERROR)
-    {
-        error = ERROR_INVALID_FILE;
-    }
-
-    if (error != NO_ERROR)
-    {
-        TRACE_WARNING("Automatic TAP pre-encoding failed for %s: %s\r\n", filename, error2text(error));
-    }
-    else
-    {
-        TRACE_INFO("Automatic TAP pre-encoding successful for %s\r\n", filename);
-    }
-
-    tap_free(&tap);
-}
 
 error_t file_save_end(void *in_ctx)
 {
@@ -1229,9 +1196,6 @@ error_t file_save_end(void *in_ctx)
     }
     fsCloseFile(ctx->file);
     ctx->file = NULL;
-
-    /* Run only after the uploaded manifest is fully written and closed. */
-    preencode_uploaded_tap(ctx->filename);
 
     osFreeMem(ctx->filename);
     ctx->filename = NULL;
