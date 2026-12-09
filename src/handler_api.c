@@ -3476,6 +3476,13 @@ static error_t validateToniesCustomJson(cJSON *root, char *message, size_t messa
         cJSON *language = cJSON_GetObjectItemCaseSensitive(entry, "language");
         cJSON *category = cJSON_GetObjectItemCaseSensitive(entry, "category");
         cJSON *pic = cJSON_GetObjectItemCaseSensitive(entry, "pic");
+        cJSON *tapSource = cJSON_GetObjectItemCaseSensitive(entry, "tap");
+        if (tapSource != NULL && !cJSON_IsString(tapSource))
+        {
+            osSnprintf(message, messageSize, "Invalid entry at index %" PRIuSIZE ": 'tap' must be a string", i);
+            return ERROR_INVALID_SYNTAX;
+        }
+
         cJSON *tracks = cJSON_GetObjectItemCaseSensitive(entry, "tracks");
 
         if (noValue != NULL && !cJSON_IsString(noValue))
@@ -3802,7 +3809,7 @@ static error_t normalizeToniesCustomJsonForStorage(cJSON *root, char *message, s
             return ERROR_INVALID_SYNTAX;
         }
 
-        const char *stringFields[] = {"no", "model", "title", "series", "episodes", "release", "language", "category", "pic"};
+        const char *stringFields[] = {"no", "model", "title", "series", "episodes", "release", "language", "category", "pic", "tap"};
         for (size_t fi = 0; fi < (sizeof(stringFields) / sizeof(stringFields[0])); fi++)
         {
             error_t normalizeFieldError = normalizeStringField(entry, stringFields[fi]);
@@ -4261,6 +4268,79 @@ static error_t saveToniesCustomJsonRoot(const char *configDir, cJSON *root, char
     return NO_ERROR;
 }
 
+/* Refresh track names from the linked TAP source. Invalid or unavailable files
+   leave the last valid tracklist intact. */
+static bool refreshCustomEntryTracksFromTap(cJSON *entry)
+{
+    cJSON *tapPathNode = cJSON_GetObjectItemCaseSensitive(entry, "tap");
+    if (!jsonIsNonEmptyString(tapPathNode)) return false;
+
+    char *tapPath = strdup(tapPathNode->valuestring);
+    if (tapPath == NULL) return false;
+    resolveSpecialPathPrefix(&tapPath, get_settings());
+
+    tonie_audio_playlist_t tap = {0};
+    error_t loadError = tap_load(tapPath, &tap);
+    osFreeMem(tapPath);
+    if (loadError != NO_ERROR || !tap._valid || tap._random)
+    {
+        tap_free(&tap);
+        return false;
+    }
+
+    cJSON *oldTracks = cJSON_GetObjectItemCaseSensitive(entry, "tracks");
+    bool changed = !cJSON_IsArray(oldTracks) || (size_t)cJSON_GetArraySize(oldTracks) != tap.filesCount;
+    for (size_t i = 0; !changed && i < tap.filesCount; i++)
+    {
+        cJSON *oldTrack = cJSON_GetArrayItem(oldTracks, (int)i);
+        const char *newName = tap.files[i].name != NULL ? tap.files[i].name : "";
+        if (!cJSON_IsString(oldTrack) || oldTrack->valuestring == NULL || osStrcmp(oldTrack->valuestring, newName) != 0)
+            changed = true;
+    }
+
+    if (changed)
+    {
+        cJSON *tracks = cJSON_CreateArray();
+        if (tracks == NULL) { tap_free(&tap); return false; }
+        for (size_t i = 0; i < tap.filesCount; i++)
+        {
+            cJSON *track = cJSON_CreateString(tap.files[i].name != NULL ? tap.files[i].name : "");
+            if (track == NULL) { cJSON_Delete(tracks); tap_free(&tap); return false; }
+            cJSON_AddItemToArray(tracks, track);
+        }
+        if (oldTracks != NULL)
+        {
+            if (!cJSON_ReplaceItemInObjectCaseSensitive(entry, "tracks", tracks))
+            { cJSON_Delete(tracks); tap_free(&tap); return false; }
+        }
+        else cJSON_AddItemToObject(entry, "tracks", tracks);
+    }
+    tap_free(&tap);
+    return changed;
+}
+
+/* Called periodically by the server loop; one save/reload covers all changed TAPs. */
+void tonies_custom_json_sync_taps(void)
+{
+    const char *configDir = settings_get_string("internal.configdirfull");
+    cJSON *root = NULL;
+    if (loadToniesCustomJsonRoot(configDir, &root) != NO_ERROR) return;
+    bool changed = false;
+    size_t count = (size_t)cJSON_GetArraySize(root);
+    for (size_t i = 0; i < count; i++)
+        if (refreshCustomEntryTracksFromTap(cJSON_GetArrayItem(root, (int)i))) changed = true;
+    if (changed)
+    {
+        char message[256];
+        error_t saveError = saveToniesCustomJsonRoot(configDir, root, message, sizeof(message));
+        if (saveError != NO_ERROR)
+            TRACE_WARNING("Could not synchronize TAP tracklists: %s (%s)\\r\\n", message, error2text(saveError));
+        else
+            TRACE_INFO("Synchronized custom model tracklists from TAP sources\\r\\n");
+    }
+    cJSON_Delete(root);
+}
+
 static int findModelIndexInArray(cJSON *root, const char *model)
 {
     if (!cJSON_IsArray(root) || model == NULL)
@@ -4548,6 +4628,9 @@ error_t handleApiToniesCustomJsonUpsert(HttpConnection *connection, const char_t
             cJSON_Delete(requestJson);
             return writeApiStatusText(connection, 500, "Out of memory");
         }
+
+        /* Initialize the tracklist immediately when a TAP source is attached. */
+        refreshCustomEntryTracksFromTap(entryCopy);
 
         int existingIndex = findModelIndexInArray(root, model->valuestring);
         if (existingIndex >= 0)
