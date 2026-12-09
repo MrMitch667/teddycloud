@@ -418,6 +418,20 @@ error_t tap_generate_taf(tonie_audio_playlist_t *tap, size_t *current_source, bo
         else
         {
             error = fsMoveFile(tmp_taf, tap->_filepath_resolved, true);
+            if (error == NO_ERROR)
+            {
+                tonie_info_t *encodedInfo = getTonieInfo(tap->_filepath_resolved, false, get_settings());
+                if (encodedInfo != NULL && encodedInfo->valid && encodedInfo->tafHeader != NULL)
+                {
+                    error = tonies_custom_json_register_tap(tap, encodedInfo->tafHeader);
+                }
+                else
+                {
+                    TRACE_ERROR("TAP encoded, but its TAF metadata could not be read for track registration\\r\\n");
+                    error = ERROR_FAILURE;
+                }
+                freeTonieInfo(encodedInfo);
+            }
         }
         osFreeMem(tmp_taf);
         freeTonieInfo(tonieInfo);
