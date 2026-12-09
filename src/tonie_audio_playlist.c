@@ -7,6 +7,7 @@
 #include "cJSON.h"
 #include "json_helper.h"
 #include "handler.h"
+#include "handler_api.h"
 #include "rand.h"
 
 /* Upper bound on playlist entries, matching the fixed source array the
@@ -430,7 +431,10 @@ error_t tap_generate_taf(tonie_audio_playlist_t *tap, size_t *current_source, bo
                     TRACE_ERROR("TAP encoded, but its TAF metadata could not be read for track registration\\r\\n");
                     error = ERROR_FAILURE;
                 }
-                freeTonieInfo(encodedInfo);
+                if (encodedInfo != NULL)
+                {
+                    freeTonieInfo(encodedInfo);
+                }
             }
         }
         osFreeMem(tmp_taf);
