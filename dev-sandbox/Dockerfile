@@ -6,7 +6,7 @@ ARG NO_SANITIZERS=1
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        gcc protobuf-c-compiler protobuf-c-dev build-essential git zip curl \
+        gcc protobuf-c-compiler libprotobuf-c-dev build-essential git zip curl \
         nodejs npm ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
