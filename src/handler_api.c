@@ -3809,7 +3809,7 @@ static error_t normalizeToniesCustomJsonForStorage(cJSON *root, char *message, s
             return ERROR_INVALID_SYNTAX;
         }
 
-        const char *stringFields[] = {"no", "model", "title", "series", "episodes", "release", "language", "category", "pic", "tap"};
+        const char *stringFields[] = {"no", "model", "title", "series", "episodes", "release", "language", "category", "pic"};
         for (size_t fi = 0; fi < (sizeof(stringFields) / sizeof(stringFields[0])); fi++)
         {
             error_t normalizeFieldError = normalizeStringField(entry, stringFields[fi]);
@@ -3817,6 +3817,16 @@ static error_t normalizeToniesCustomJsonForStorage(cJSON *root, char *message, s
             {
                 osSnprintf(message, messageSize, "Failed to normalize field '%s' at index %" PRIuSIZE, stringFields[fi], i);
                 return normalizeFieldError;
+            }
+        }
+
+        if (cJSON_GetObjectItemCaseSensitive(entry, "tap") != NULL)
+        {
+            error_t normalizeTapError = normalizeStringField(entry, "tap");
+            if (normalizeTapError != NO_ERROR)
+            {
+                osSnprintf(message, messageSize, "Failed to normalize field 'tap' at index %" PRIuSIZE, i);
+                return normalizeTapError;
             }
         }
 
