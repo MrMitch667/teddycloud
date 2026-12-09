@@ -1199,9 +1199,8 @@ static void preencode_uploaded_tap(const char *filename)
     if (error == NO_ERROR && tap._valid)
     {
         size_t current_source = 0;
-        bool_t active = true;
         TRACE_INFO("TAP changed; automatically pre-encoding %s\r\n", filename);
-        error = tap_generate_taf(&tap, &current_source, &active, true);
+        error = tap_generate_taf(&tap, &current_source, NULL, true);
     }
     else if (error == NO_ERROR)
     {
@@ -2732,10 +2731,9 @@ error_t handleApiTapEncode(HttpConnection *connection, const char_t *uri, const 
     if (error == NO_ERROR)
     {
         size_t current_source = 0;
-        bool_t active = true;
         /* Explicitly encode the selected playlist now, rather than waiting for
            a Toniebox playback request to trigger the normal TAP cache path. */
-        error = tap_generate_taf(&tap, &current_source, &active, true);
+        error = tap_generate_taf(&tap, &current_source, NULL, true);
     }
 
     tap_free(&tap);
