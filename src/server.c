@@ -1047,12 +1047,18 @@ void server_init(bool test)
         tonieboxes_update();
     }
     tonies_startUpdateTask();
+    systime_t lastTapSync = osGetSystemTime();
 
     systime_t last = osGetSystemTime();
     size_t openWebConnectionsLast = 0;
     size_t openAPIConnectionsLast = 0;
     while (!settings_get_bool("internal.exit"))
     {
+        if (osGetSystemTime() - lastTapSync >= 10000)
+        {
+            lastTapSync = osGetSystemTime();
+            tonies_custom_json_sync_taps();
+        }
         osDelayTask(250);
         mqtt_server_task();
         settings_loop();
