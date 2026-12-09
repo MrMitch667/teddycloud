@@ -4351,6 +4351,25 @@ void tonies_custom_json_sync_taps(void)
     cJSON_Delete(root);
 }
 
+static int findModelIndexByTapPath(cJSON *root, const char *sourcePath)
+{
+    if (!cJSON_IsArray(root) || sourcePath == NULL) return -1;
+    size_t count = (size_t)cJSON_GetArraySize(root);
+    for (size_t i = 0; i < count; i++)
+    {
+        cJSON *entry = cJSON_GetArrayItem(root, (int)i);
+        cJSON *tapNode = cJSON_GetObjectItemCaseSensitive(entry, "tap");
+        if (!jsonIsNonEmptyString(tapNode)) continue;
+        char *candidate = strdup(tapNode->valuestring);
+        if (candidate == NULL) continue;
+        resolveSpecialPathPrefix(&candidate, get_settings());
+        bool matches = osStrcmp(candidate, sourcePath) == 0;
+        osFreeMem(candidate);
+        if (matches) return (int)i;
+    }
+    return -1;
+}
+
 static int findModelIndexInArray(cJSON *root, const char *model)
 {
     if (!cJSON_IsArray(root) || model == NULL)
@@ -4401,7 +4420,13 @@ error_t tonies_custom_json_register_tap(const tonie_audio_playlist_t *tap, const
     }
     hashString[40] = '\0';
 
-    int modelIndex = findModelIndexInArray(root, tap->name);
+    /* Prefer the explicit source-path link; the TAP display name need not
+       be identical to the custom model key. Keep name lookup for older TAPs. */
+    int modelIndex = findModelIndexByTapPath(root, tap->source_path);
+    if (modelIndex < 0)
+    {
+        modelIndex = findModelIndexInArray(root, tap->name);
+    }
     cJSON *entry = NULL;
     if (modelIndex >= 0)
     {
