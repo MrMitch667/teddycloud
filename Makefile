@@ -195,7 +195,8 @@ ifneq ($(NO_WARN_FAIL),1)
 endif
 CFLAGS_linux += -ggdb
 CFLAGS_linux += -DFFMPEG_DECODING
-LFLAGS_linux += -pthread -lm
+LFLAGS_linux += -pthread
+LINK_LIBS_linux += -lm
 
 ifeq ($(NO_SANITIZERS),2)
 # Workaround for broken libasan (disable it for now)
@@ -577,7 +578,7 @@ workdirs: certs/server/ certs/server_tb2/ certs/client/ config/ data/www/ data/c
 .SECONDEXPANSION:
 $(EXECUTABLE): $(LINK_LO_FILE) $(OBJECTS) $(HEADERS) $(THIS_MAKEFILE) workdirs | $$(dir $$@)
 	$(QUIET)$(ECHO) '[ ${YELLOW}LINK${NC} ] ${CYAN}$@${NC}'
-	$(QUIET)$(LD) $(LFLAGS) $(LINK_LO_OPT) $(LINK_OUT_OPT)
+	$(QUIET)$(LD) $(LFLAGS) $(LINK_LO_OPT) $(LINK_LIBS_$(PLATFORM)) $(LINK_OUT_OPT)
 
 .SECONDEXPANSION:
 ifneq ($(PLATFORM),windows)
