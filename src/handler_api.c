@@ -4422,8 +4422,8 @@ error_t tonies_custom_json_register_tap(const tonie_audio_playlist_t *tap, const
     }
     if (!pairExists)
     {
-        cJSON_AddNumberToArray(audioIds, header->audio_id);
-        cJSON_AddStringToArray(hashes, hashString);
+        cJSON_AddItemToArray(audioIds, cJSON_CreateNumber(header->audio_id));
+        cJSON_AddItemToArray(hashes, cJSON_CreateString(hashString));
     }
 
     char message[256];
