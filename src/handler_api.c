@@ -1135,6 +1135,8 @@ error_t handleApiStats(HttpConnection *connection, const char_t *uri, const char
     return httpWriteResponse(connection, jsonString, connection->response.contentLength, true);
 }
 
+static error_t syncCustomModelForTap(const char *tapPath, const tonie_audio_playlist_t *previousTap);
+
 error_t file_save_start(void *in_ctx, const char *name, const char *filename)
 {
     file_save_ctx *ctx = (file_save_ctx *)in_ctx;
@@ -1156,6 +1158,18 @@ error_t file_save_start(void *in_ctx, const char *name, const char *filename)
     else
     {
         TRACE_INFO("Writing to '%s'\r\n", ctx->filename);
+    }
+
+    /* Keep the previous playlist before truncating it so a changed tracklist
+       can invalidate the TAF that belongs to the old version. */
+    size_t filenameLength = osStrlen(ctx->filename);
+    if (filenameLength >= 4 && osStrcasecmp(ctx->filename + filenameLength - 4, ".tap") == 0 &&
+        fsFileExists(ctx->filename))
+    {
+        if (tap_load(ctx->filename, &ctx->previous_tap) == NO_ERROR && ctx->previous_tap._valid)
+            ctx->previous_tap_valid = true;
+        else
+            tap_free(&ctx->previous_tap);
     }
 
     ctx->file = fsOpenFile(ctx->filename, FS_FILE_MODE_WRITE | FS_FILE_MODE_CREATE | FS_FILE_MODE_TRUNC);
@@ -1196,6 +1210,21 @@ error_t file_save_end(void *in_ctx)
     }
     fsCloseFile(ctx->file);
     ctx->file = NULL;
+
+    size_t filenameLength = ctx->filename != NULL ? osStrlen(ctx->filename) : 0;
+    if (ctx->filename != NULL && filenameLength >= 4 &&
+        osStrcasecmp(ctx->filename + filenameLength - 4, ".tap") == 0)
+    {
+        error_t syncError = syncCustomModelForTap(ctx->filename,
+            ctx->previous_tap_valid ? &ctx->previous_tap : NULL);
+        if (syncError != NO_ERROR)
+            TRACE_WARNING("Could not synchronize custom model for TAP '%s': %s\\r\\n",
+                ctx->filename, error2text(syncError));
+    }
+
+    if (ctx->previous_tap_valid)
+        tap_free(&ctx->previous_tap);
+    ctx->previous_tap_valid = false;
 
     osFreeMem(ctx->filename);
     ctx->filename = NULL;
