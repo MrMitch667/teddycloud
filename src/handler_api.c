@@ -1176,6 +1176,13 @@ error_t file_save_start(void *in_ctx, const char *name, const char *filename)
 
     if (ctx->file == NULL)
     {
+        if (ctx->previous_tap_valid)
+        {
+            tap_free(&ctx->previous_tap);
+            ctx->previous_tap_valid = false;
+        }
+        osFreeMem(ctx->filename);
+        ctx->filename = NULL;
         return ERROR_FILE_OPENING_FAILED;
     }
 
@@ -1211,15 +1218,16 @@ error_t file_save_end(void *in_ctx)
     fsCloseFile(ctx->file);
     ctx->file = NULL;
 
+    error_t endError = NO_ERROR;
     size_t filenameLength = ctx->filename != NULL ? osStrlen(ctx->filename) : 0;
     if (ctx->filename != NULL && filenameLength >= 4 &&
         osStrcasecmp(ctx->filename + filenameLength - 4, ".tap") == 0)
     {
-        error_t syncError = syncCustomModelForTap(ctx->filename,
+        endError = syncCustomModelForTap(ctx->filename,
             ctx->previous_tap_valid ? &ctx->previous_tap : NULL);
-        if (syncError != NO_ERROR)
+        if (endError != NO_ERROR)
             TRACE_WARNING("Could not synchronize custom model for TAP '%s': %s\r\n",
-                ctx->filename, error2text(syncError));
+                ctx->filename, error2text(endError));
     }
 
     if (ctx->previous_tap_valid)
@@ -1229,7 +1237,7 @@ error_t file_save_end(void *in_ctx)
     osFreeMem(ctx->filename);
     ctx->filename = NULL;
 
-    return NO_ERROR;
+    return endError;
 }
 
 /* uploaded box certificates include private.der, keep them readable by teddyCloud only */
