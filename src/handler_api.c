@@ -4913,8 +4913,8 @@ error_t handleApiToniesCustomJsonUpsert(HttpConnection *connection, const char_t
             return writeApiStatusText(connection, 500, "Out of memory");
         }
 
-        /* Initialize the tracklist immediately when a TAP source is attached. */
-        refreshCustomEntryTracksFromTap(entryCopy);
+        /* TAP-backed tracklists are populated when the TAP is uploaded and
+           synchronized by syncCustomModelForTap() whenever that file changes. */
 
         int existingIndex = findModelIndexInArray(root, model->valuestring);
         if (existingIndex >= 0)
