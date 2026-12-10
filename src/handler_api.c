@@ -4473,7 +4473,11 @@ static error_t syncCustomModelForTap(const char *tapPath, const tonie_audio_play
         return error;
     }
 
+    char modelName[16];
+    osSnprintf(modelName, sizeof(modelName), "%u", (unsigned int)tap.audio_id);
+
     int modelIndex = findModelIndexByTapPath(root, tapPath);
+    if (modelIndex < 0) modelIndex = findModelIndexInArray(root, modelName);
     if (modelIndex < 0) modelIndex = findModelIndexInArray(root, tap.name);
 
     bool created = modelIndex < 0;
@@ -4482,7 +4486,7 @@ static error_t syncCustomModelForTap(const char *tapPath, const tonie_audio_play
     {
         entry = cJSON_CreateObject();
         if (entry == NULL ||
-            !cJSON_AddStringToObject(entry, "model", tap.name) ||
+            !cJSON_AddStringToObject(entry, "model", modelName) ||
             !cJSON_AddStringToObject(entry, "series", tap.name) ||
             !cJSON_AddStringToObject(entry, "no", "") ||
             !cJSON_AddStringToObject(entry, "title", "") ||
@@ -4578,6 +4582,28 @@ static error_t syncCustomModelForTap(const char *tapPath, const tonie_audio_play
         }
     }
 
+    /* Follow TAP renames only while the series still carries the previous
+       TAP name. A manually customized series is left untouched. */
+    if (previousTap != NULL && previousTap->name != NULL &&
+        osStrcmp(previousTap->name, tap.name) != 0)
+    {
+        cJSON *series = cJSON_GetObjectItemCaseSensitive(entry, "series");
+        if (cJSON_IsString(series) && series->valuestring != NULL &&
+            osStrcmp(series->valuestring, previousTap->name) == 0)
+        {
+            cJSON *newSeries = cJSON_CreateString(tap.name);
+            if (newSeries == NULL ||
+                !cJSON_ReplaceItemInObjectCaseSensitive(entry, "series", newSeries))
+            {
+                cJSON_Delete(newSeries);
+                cJSON_Delete(root);
+                tap_free(&tap);
+                return ERROR_OUT_OF_MEMORY;
+            }
+            changed = true;
+        }
+    }
+
     if (tracksChanged)
     {
         error = clearCustomModelTafIdentity(entry);
@@ -4648,7 +4674,11 @@ error_t tonies_custom_json_register_tap(const tonie_audio_playlist_t *tap, const
 
     /* Forced re-encodes of an unchanged TAP produce the same identity. Avoid
        rewriting tonies.custom.json unless the TAF identity actually changed. */
+    char modelName[16];
+    osSnprintf(modelName, sizeof(modelName), "%u", (unsigned int)tap->audio_id);
+
     int existingIndex = findModelIndexByTapPath(root, tap->source_path);
+    if (existingIndex < 0) existingIndex = findModelIndexInArray(root, modelName);
     if (existingIndex < 0) existingIndex = findModelIndexInArray(root, tap->name);
     if (existingIndex >= 0)
     {
@@ -4672,7 +4702,9 @@ error_t tonies_custom_json_register_tap(const tonie_audio_playlist_t *tap, const
     int modelIndex = findModelIndexByTapPath(root, tap->source_path);
     if (modelIndex < 0)
     {
-        modelIndex = findModelIndexInArray(root, tap->name);
+        modelIndex = findModelIndexInArray(root, modelName);
+        if (modelIndex < 0)
+            modelIndex = findModelIndexInArray(root, tap->name);
     }
     cJSON *entry = NULL;
     if (modelIndex >= 0)
@@ -4683,7 +4715,7 @@ error_t tonies_custom_json_register_tap(const tonie_audio_playlist_t *tap, const
     {
         entry = cJSON_CreateObject();
         if (entry == NULL ||
-            !cJSON_AddStringToObject(entry, "model", tap->name) ||
+            !cJSON_AddStringToObject(entry, "model", modelName) ||
             !cJSON_AddStringToObject(entry, "series", tap->name) ||
             !cJSON_AddStringToObject(entry, "no", "") ||
             !cJSON_AddStringToObject(entry, "title", "") ||
