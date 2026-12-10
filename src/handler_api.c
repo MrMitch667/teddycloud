@@ -4398,6 +4398,7 @@ static int findModelIndexInArray(cJSON *root, const char *model)
 error_t tonies_custom_json_register_tap(const tonie_audio_playlist_t *tap, const TonieboxAudioFileHeader *header)
 {
     if (tap == NULL || header == NULL || tap->name == NULL || tap->name[0] == '\0' ||
+        tap->source_path == NULL || tap->source_path[0] == '\0' ||
         tap->files == NULL || tap->filesCount == 0 ||
         header->sha1_hash.data == NULL || header->sha1_hash.len != 20)
     {
@@ -4469,7 +4470,7 @@ error_t tonies_custom_json_register_tap(const tonie_audio_playlist_t *tap, const
         osFreeMem(linkedPath);
         if (!sameSource)
         {
-            TRACE_WARNING("Custom model '%s' is already linked to a different TAP source\\r\\n", tap->name);
+            TRACE_WARNING("Custom model '%s' is already linked to a different TAP source\r\n", tap->name);
             cJSON_Delete(root);
             return ERROR_INVALID_PARAMETER;
         }
