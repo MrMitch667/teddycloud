@@ -4422,6 +4422,263 @@ static int findModelIndexInArray(cJSON *root, const char *model)
 
 
 
+static bool tapFileListsEqual(const tonie_audio_playlist_t *a, const tonie_audio_playlist_t *b)
+{
+    if (a == NULL || b == NULL || a->filesCount != b->filesCount) return false;
+    for (size_t i = 0; i < a->filesCount; i++)
+    {
+        const char *aPath = a->files[i].filepath != NULL ? a->files[i].filepath : "";
+        const char *bPath = b->files[i].filepath != NULL ? b->files[i].filepath : "";
+        const char *aName = a->files[i].name != NULL ? a->files[i].name : "";
+        const char *bName = b->files[i].name != NULL ? b->files[i].name : "";
+        if (osStrcmp(aPath, bPath) != 0 || osStrcmp(aName, bName) != 0) return false;
+    }
+    return true;
+}
+
+static bool customTracksMatchTap(const cJSON *entry, const tonie_audio_playlist_t *tap)
+{
+    const cJSON *tracks = cJSON_GetObjectItemCaseSensitive(entry, "tracks");
+    if (!cJSON_IsArray(tracks) || (size_t)cJSON_GetArraySize(tracks) != tap->filesCount) return false;
+    for (size_t i = 0; i < tap->filesCount; i++)
+    {
+        const cJSON *track = cJSON_GetArrayItem(tracks, (int)i);
+        const char *name = tap->files[i].name != NULL ? tap->files[i].name : "";
+        if (!cJSON_IsString(track) || track->valuestring == NULL || osStrcmp(track->valuestring, name) != 0)
+            return false;
+    }
+    return true;
+}
+
+static error_t replaceTapTracks(cJSON *entry, const tonie_audio_playlist_t *tap)
+{
+    cJSON *tracks = cJSON_CreateArray();
+    if (tracks == NULL) return ERROR_OUT_OF_MEMORY;
+    for (size_t i = 0; i < tap->filesCount; i++)
+    {
+        cJSON *track = cJSON_CreateString(tap->files[i].name != NULL ? tap->files[i].name : "");
+        if (track == NULL)
+        {
+            cJSON_Delete(tracks);
+            return ERROR_OUT_OF_MEMORY;
+        }
+        cJSON_AddItemToArray(tracks, track);
+    }
+    cJSON *oldTracks = cJSON_GetObjectItemCaseSensitive(entry, "tracks");
+    if (oldTracks != NULL)
+    {
+        if (!cJSON_ReplaceItemInObjectCaseSensitive(entry, "tracks", tracks))
+        {
+            cJSON_Delete(tracks);
+            return ERROR_FAILURE;
+        }
+    }
+    else
+    {
+        cJSON_AddItemToObject(entry, "tracks", tracks);
+    }
+    return NO_ERROR;
+}
+
+static error_t clearCustomModelTafIdentity(cJSON *entry)
+{
+    cJSON *audioIds = cJSON_CreateArray();
+    cJSON *hashes = cJSON_CreateArray();
+    if (audioIds == NULL || hashes == NULL)
+    {
+        cJSON_Delete(audioIds);
+        cJSON_Delete(hashes);
+        return ERROR_OUT_OF_MEMORY;
+    }
+    cJSON *oldAudioIds = cJSON_GetObjectItemCaseSensitive(entry, "audio_id");
+    cJSON *oldHashes = cJSON_GetObjectItemCaseSensitive(entry, "hash");
+    if (oldAudioIds != NULL)
+    {
+        if (!cJSON_ReplaceItemInObjectCaseSensitive(entry, "audio_id", audioIds))
+        {
+            cJSON_Delete(audioIds);
+            cJSON_Delete(hashes);
+            return ERROR_FAILURE;
+        }
+    }
+    else cJSON_AddItemToObject(entry, "audio_id", audioIds);
+    if (oldHashes != NULL)
+    {
+        if (!cJSON_ReplaceItemInObjectCaseSensitive(entry, "hash", hashes))
+        {
+            cJSON_Delete(hashes);
+            return ERROR_FAILURE;
+        }
+    }
+    else cJSON_AddItemToObject(entry, "hash", hashes);
+    return NO_ERROR;
+}
+
+/* Called after a TAP upload has completed. This is the single source of truth
+   for creating/updating its custom model; encoding only registers a changed
+   TAF identity when necessary. */
+static error_t syncCustomModelForTap(const char *tapPath, const tonie_audio_playlist_t *previousTap)
+{
+    if (tapPath == NULL) return ERROR_INVALID_PARAMETER;
+
+    tonie_audio_playlist_t tap = {0};
+    error_t error = tap_load((char *)tapPath, &tap);
+    if (error != NO_ERROR || !tap._valid || tap._random || tap.name == NULL || tap.name[0] == '\0')
+    {
+        tap_free(&tap);
+        return error != NO_ERROR ? error : ERROR_INVALID_FILE;
+    }
+
+    const char *configDir = settings_get_string("internal.configdirfull");
+    cJSON *root = NULL;
+    error = loadToniesCustomJsonRoot(configDir, &root);
+    if (error != NO_ERROR)
+    {
+        tap_free(&tap);
+        return error;
+    }
+
+    int modelIndex = findModelIndexByTapPath(root, tapPath);
+    if (modelIndex < 0) modelIndex = findModelIndexInArray(root, tap.name);
+
+    bool created = modelIndex < 0;
+    cJSON *entry = NULL;
+    if (created)
+    {
+        entry = cJSON_CreateObject();
+        if (entry == NULL ||
+            !cJSON_AddStringToObject(entry, "model", tap.name) ||
+            !cJSON_AddStringToObject(entry, "series", tap.name) ||
+            !cJSON_AddStringToObject(entry, "no", "") ||
+            !cJSON_AddStringToObject(entry, "title", "") ||
+            !cJSON_AddStringToObject(entry, "episodes", "") ||
+            !cJSON_AddStringToObject(entry, "release", "") ||
+            !cJSON_AddStringToObject(entry, "language", "") ||
+            !cJSON_AddStringToObject(entry, "category", "") ||
+            !cJSON_AddStringToObject(entry, "pic", "/img_unknown.png") ||
+            !cJSON_AddArrayToObject(entry, "audio_id") ||
+            !cJSON_AddArrayToObject(entry, "hash"))
+        {
+            cJSON_Delete(entry);
+            cJSON_Delete(root);
+            tap_free(&tap);
+            return ERROR_OUT_OF_MEMORY;
+        }
+        cJSON_AddItemToArray(root, entry);
+    }
+    else
+    {
+        entry = cJSON_GetArrayItem(root, modelIndex);
+        cJSON *existingTap = cJSON_GetObjectItemCaseSensitive(entry, "tap");
+        if (jsonIsNonEmptyString(existingTap))
+        {
+            char *existingPath = strdup(existingTap->valuestring);
+            if (existingPath == NULL)
+            {
+                cJSON_Delete(root);
+                tap_free(&tap);
+                return ERROR_OUT_OF_MEMORY;
+            }
+            resolveSpecialPathPrefix(&existingPath, get_settings());
+            bool sameSource = osStrcmp(existingPath, tapPath) == 0;
+            osFreeMem(existingPath);
+            if (!sameSource)
+            {
+                TRACE_WARNING("TAP '%s' conflicts with a custom model already linked to another TAP\r\n", tap.name);
+                cJSON_Delete(root);
+                tap_free(&tap);
+                return ERROR_INVALID_PARAMETER;
+            }
+        }
+    }
+
+    bool tracksChanged = !created && !customTracksMatchTap(entry, &tap);
+    if (!created && previousTap != NULL && !tapFileListsEqual(previousTap, &tap))
+        tracksChanged = true;
+
+    cJSON *tapNode = cJSON_GetObjectItemCaseSensitive(entry, "tap");
+    bool changed = created || !jsonIsNonEmptyString(tapNode) || osStrcmp(tapNode->valuestring, tapPath) != 0 ||
+                   !customTracksMatchTap(entry, &tap);
+
+    if (tapNode != NULL && !cJSON_IsString(tapNode))
+    {
+        cJSON_Delete(root);
+        tap_free(&tap);
+        return ERROR_INVALID_SYNTAX;
+    }
+    if (tapNode == NULL)
+    {
+        if (!cJSON_AddStringToObject(entry, "tap", tapPath))
+        {
+            cJSON_Delete(root);
+            tap_free(&tap);
+            return ERROR_OUT_OF_MEMORY;
+        }
+    }
+    else if (!cJSON_IsString(tapNode) || osStrcmp(tapNode->valuestring, tapPath) != 0)
+    {
+        cJSON *newTap = cJSON_CreateString(tapPath);
+        if (newTap == NULL || !cJSON_ReplaceItemInObjectCaseSensitive(entry, "tap", newTap))
+        {
+            cJSON_Delete(newTap);
+            cJSON_Delete(root);
+            tap_free(&tap);
+            return ERROR_OUT_OF_MEMORY;
+        }
+    }
+
+    if (!customTracksMatchTap(entry, &tap))
+    {
+        error = replaceTapTracks(entry, &tap);
+        if (error != NO_ERROR)
+        {
+            cJSON_Delete(root);
+            tap_free(&tap);
+            return error;
+        }
+    }
+
+    if (tracksChanged)
+    {
+        error = clearCustomModelTafIdentity(entry);
+        if (error != NO_ERROR)
+        {
+            cJSON_Delete(root);
+            tap_free(&tap);
+            return error;
+        }
+        changed = true;
+    }
+
+    if (changed)
+    {
+        char message[256];
+        error = saveToniesCustomJsonRoot(configDir, root, message, sizeof(message));
+        if (error != NO_ERROR)
+            TRACE_ERROR("Could not save custom model for TAP '%s': %s (%s)\r\n", tap.name, message, error2text(error));
+    }
+
+    cJSON_Delete(root);
+
+    /* Invalidate the old output only after the updated model has been saved,
+       so a failed JSON write cannot leave a deleted TAF with a stale identity. */
+    if (error == NO_ERROR && tracksChanged && previousTap != NULL &&
+        previousTap->_filepath_resolved != NULL && fsFileExists(previousTap->_filepath_resolved))
+    {
+        error_t deleteError = fsDeleteFile(previousTap->_filepath_resolved);
+        if (deleteError != NO_ERROR)
+            TRACE_WARNING("Could not delete outdated TAP TAF '%s': %s\r\n",
+                previousTap->_filepath_resolved, error2text(deleteError));
+    }
+
+    if (error == NO_ERROR && changed)
+        TRACE_INFO("%s custom model '%s' from TAP '%s'\r\n",
+            created ? "Created" : "Updated", tap.name, tapPath);
+
+    tap_free(&tap);
+    return error;
+}
+
 /* Register the generated TAF identity against the custom model linked to
    this TAP source. TAP-backed tracklists are maintained separately. */
 error_t tonies_custom_json_register_tap(const tonie_audio_playlist_t *tap, const TonieboxAudioFileHeader *header)
