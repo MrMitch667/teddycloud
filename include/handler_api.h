@@ -19,6 +19,8 @@ typedef struct
     const char *root_path;
     char *filename;
     FsFile *file;
+    tonie_audio_playlist_t previous_tap;
+    bool_t previous_tap_valid;
 } file_save_ctx;
 
 #define POST_BUFFER_SIZE 1024 * 32

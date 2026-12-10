@@ -19,11 +19,14 @@ Each custom tonie entry is an object with at least:
 Common optional fields:
 
 - `title` (string)
-- `tracks` (array of strings)
+- `tracks` (array of strings; when `tap` is set, maintained from that TAP playlist)
+- `tap` (optional string; library-relative TAP source path, for example `lib://folder/playlist.tap`; one TAP per custom model)
 - `audio_id` (array of numeric strings or numbers; stored as strings)
 - `hash` (array of 40-char hex strings; stored uppercase)
 
-`audio_id` and `hash` must have the same length when present.
+`audio_id` and `hash` must have the same length when present. A custom model has one linked TAP source at most. When `tap` is supplied, TeddyCloud reads its `files[].name` values into `tracks` when saving and checks the linked TAP periodically for changes. If the TAP is temporarily missing or invalid, the last valid tracklist is retained.
+
+Manual TAP-to-TAF encoding remains available through `POST /api/fileTapEncode`. Encoding updates the model's single `audio_id`/`hash` identity; it does not need to be run for TAP tracklist changes to appear.
 
 ## GET /api/toniesCustomJson
 
@@ -55,7 +58,8 @@ curl -sS -X POST "http://127.0.0.1:80/api/toniesCustomJsonUpsert" \
     "audio_id":[123456],
     "hash":["0123456789abcdef0123456789abcdef01234567"],
     "title":"My Title",
-    "tracks":["A","B"]
+    "tracks":["A","B"],
+    "tap":"lib://folder/playlist.tap"
   }'
 ```
 

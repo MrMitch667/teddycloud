@@ -1047,7 +1047,6 @@ void server_init(bool test)
         tonieboxes_update();
     }
     tonies_startUpdateTask();
-
     systime_t last = osGetSystemTime();
     size_t openWebConnectionsLast = 0;
     size_t openAPIConnectionsLast = 0;
