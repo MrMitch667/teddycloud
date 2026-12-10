@@ -4527,13 +4527,18 @@ static error_t syncCustomModelForTap(const char *tapPath, const tonie_audio_play
         }
     }
 
-    bool tracksChanged = !created && !customTracksMatchTap(entry, &tap);
-    if (!created && previousTap != NULL && !tapFileListsEqual(previousTap, &tap))
-        tracksChanged = true;
+    bool fileListChanged = previousTap != NULL && !tapFileListsEqual(previousTap, &tap);
+    bool tracksChanged = !created && (!customTracksMatchTap(entry, &tap) || fileListChanged);
+    bool tapDefinitionChanged = previousTap != NULL &&
+        (previousTap->audio_id != tap.audio_id ||
+         osStrcmp(previousTap->name != NULL ? previousTap->name : "", tap.name) != 0 ||
+         osStrcmp(previousTap->filepath != NULL ? previousTap->filepath : "",
+                  tap.filepath != NULL ? tap.filepath : "") != 0 ||
+         fileListChanged);
 
     cJSON *tapNode = cJSON_GetObjectItemCaseSensitive(entry, "tap");
-    bool changed = created || !jsonIsNonEmptyString(tapNode) || osStrcmp(tapNode->valuestring, tapPath) != 0 ||
-                   !customTracksMatchTap(entry, &tap);
+    bool changed = created || tapDefinitionChanged || !jsonIsNonEmptyString(tapNode) ||
+                   osStrcmp(tapNode->valuestring, tapPath) != 0 || !customTracksMatchTap(entry, &tap);
 
     if (tapNode != NULL && !cJSON_IsString(tapNode))
     {
