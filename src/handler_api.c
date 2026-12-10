@@ -4452,6 +4452,42 @@ error_t tonies_custom_json_register_tap(const tonie_audio_playlist_t *tap, const
         cJSON_AddItemToArray(root, entry);
     }
 
+    /* Automatically link models created (or matched by name) during TAP
+       encoding to the TAP that supplied their tracks. Preserve an existing
+       link, but do not register this TAF against a model linked elsewhere. */
+    cJSON *tapSource = cJSON_GetObjectItemCaseSensitive(entry, "tap");
+    if (jsonIsNonEmptyString(tapSource))
+    {
+        char *linkedPath = strdup(tapSource->valuestring);
+        if (linkedPath == NULL)
+        {
+            cJSON_Delete(root);
+            return ERROR_OUT_OF_MEMORY;
+        }
+        resolveSpecialPathPrefix(&linkedPath, get_settings());
+        bool sameSource = osStrcmp(linkedPath, tap->source_path) == 0;
+        osFreeMem(linkedPath);
+        if (!sameSource)
+        {
+            TRACE_WARNING("Custom model '%s' is already linked to a different TAP source\\r\\n", tap->name);
+            cJSON_Delete(root);
+            return ERROR_INVALID_PARAMETER;
+        }
+    }
+    else
+    {
+        cJSON *tapValue = cJSON_CreateString(tap->source_path);
+        if (tapValue == NULL ||
+            (tapSource != NULL
+                ? !cJSON_ReplaceItemInObjectCaseSensitive(entry, "tap", tapValue)
+                : !cJSON_AddItemToObject(entry, "tap", tapValue)))
+        {
+            cJSON_Delete(tapValue);
+            cJSON_Delete(root);
+            return ERROR_OUT_OF_MEMORY;
+        }
+    }
+
     /* A linked TAP owns its tracklist. Keep the legacy registration fallback
        only for models that have not selected a TAP source. */
     if (cJSON_GetObjectItemCaseSensitive(entry, "tap") == NULL)
