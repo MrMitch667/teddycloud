@@ -1057,7 +1057,6 @@ void server_init(bool test)
         if (osGetSystemTime() - lastTapSync >= 10000)
         {
             lastTapSync = osGetSystemTime();
-            tonies_custom_json_sync_taps();
         }
         osDelayTask(250);
         mqtt_server_task();
