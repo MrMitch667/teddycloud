@@ -1218,7 +1218,7 @@ error_t file_save_end(void *in_ctx)
         error_t syncError = syncCustomModelForTap(ctx->filename,
             ctx->previous_tap_valid ? &ctx->previous_tap : NULL);
         if (syncError != NO_ERROR)
-            TRACE_WARNING("Could not synchronize custom model for TAP '%s': %s\\r\\n",
+            TRACE_WARNING("Could not synchronize custom model for TAP '%s': %s\r\n",
                 ctx->filename, error2text(syncError));
     }
 
@@ -4705,6 +4705,27 @@ error_t tonies_custom_json_register_tap(const tonie_audio_playlist_t *tap, const
         osSnprintf(&hashString[i * 2], 3, "%02X", header->sha1_hash.data[i]);
     }
     hashString[40] = '\0';
+
+    /* Forced re-encodes of an unchanged TAP produce the same identity. Avoid
+       rewriting tonies.custom.json unless the TAF identity actually changed. */
+    int existingIndex = findModelIndexByTapPath(root, tap->source_path);
+    if (existingIndex < 0) existingIndex = findModelIndexInArray(root, tap->name);
+    if (existingIndex >= 0)
+    {
+        cJSON *existingEntry = cJSON_GetArrayItem(root, existingIndex);
+        cJSON *existingIds = cJSON_GetObjectItemCaseSensitive(existingEntry, "audio_id");
+        cJSON *existingHashes = cJSON_GetObjectItemCaseSensitive(existingEntry, "hash");
+        cJSON *existingId = cJSON_GetArrayItem(existingIds, 0);
+        cJSON *existingHash = cJSON_GetArrayItem(existingHashes, 0);
+        if (cJSON_GetArraySize(existingIds) == 1 && cJSON_GetArraySize(existingHashes) == 1 &&
+            cJSON_IsNumber(existingId) && (uint32_t)existingId->valuedouble == header->audio_id &&
+            cJSON_IsString(existingHash) && existingHash->valuestring != NULL &&
+            osStrcasecmp(existingHash->valuestring, hashString) == 0)
+        {
+            cJSON_Delete(root);
+            return NO_ERROR;
+        }
+    }
 
     /* Prefer the explicit source-path link; the TAP display name need not
        be identical to the custom model key. Keep name lookup for older TAPs. */
