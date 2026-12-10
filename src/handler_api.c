@@ -4457,7 +4457,8 @@ error_t tonies_custom_json_register_tap(const tonie_audio_playlist_t *tap, const
        encoding to the TAP that supplied their tracks. Preserve an existing
        link, but do not register this TAF against a model linked elsewhere. */
     cJSON *tapSource = cJSON_GetObjectItemCaseSensitive(entry, "tap");
-    if (jsonIsNonEmptyString(tapSource))
+    bool tapWasLinked = jsonIsNonEmptyString(tapSource);
+    if (tapWasLinked)
     {
         char *linkedPath = strdup(tapSource->valuestring);
         if (linkedPath == NULL)
@@ -4491,7 +4492,7 @@ error_t tonies_custom_json_register_tap(const tonie_audio_playlist_t *tap, const
 
     /* A linked TAP owns its tracklist. Keep the legacy registration fallback
        only for models that have not selected a TAP source. */
-    if (cJSON_GetObjectItemCaseSensitive(entry, "tap") == NULL)
+    if (!tapWasLinked)
     {
         cJSON *tracks = cJSON_CreateArray();
         if (tracks == NULL)
